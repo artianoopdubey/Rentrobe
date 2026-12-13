@@ -26,7 +26,11 @@ img.big{width:100%;height:auto}
 h1{font-weight:300;letter-spacing:3px}
 .c{text-align:center;padding-top:22vh}
 </style></head>
-<body><div id="app"></div>
+<body><div id="app"><div class="c"><h1>Rentrobe</h1><p class="mut" style="margin-top:10px">लोड हो रहा है…</p></div></div>
+<script>
+function showErr(m){var a=document.getElementById("app");a.insertAdjacentHTML("beforeend",'<p style="color:#f99;padding:14px;word-break:break-word">त्रुटि: '+String(m).replace(/</g,"&lt;")+'</p>')}
+window.onerror=function(m){showErr(m)};window.addEventListener("unhandledrejection",function(e){showErr(e.reason&&e.reason.message||e.reason)});
+</script>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
