@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rentrobe</title>
 <style>
@@ -25,48 +25,50 @@ img.big{width:100%;height:auto}
 .modal .g{max-width:560px;margin:auto;background:rgba(20,24,32,.85)}
 h1{font-weight:300;letter-spacing:3px}
 .c{text-align:center;padding-top:22vh}
+.pf{padding-top:8vh}.pf .g{text-align:left}
 </style></head>
-<body><div id="app"><div class="c"><h1>Rentrobe</h1><p class="mut" style="margin-top:10px">लोड हो रहा है…</p></div></div>
+<body><div id="app"><div class="c"><h1>Rentrobe</h1><p class="mut" style="margin-top:10px">Loading…</p></div></div>
 <script>
-function showErr(m){var a=document.getElementById("app");a.insertAdjacentHTML("beforeend",'<p style="color:#f99;padding:14px;word-break:break-word">त्रुटि: '+String(m).replace(/</g,"&lt;")+'</p>')}
+function showErr(m){var a=document.getElementById("app");a.insertAdjacentHTML("beforeend",'<p style="color:#f99;padding:14px;word-break:break-word">Error: '+String(m).replace(/</g,"&lt;")+'</p>')}
 window.onerror=function(m){showErr(m)};window.addEventListener("unhandledrejection",function(e){showErr(e.reason&&e.reason.message||e.reason)});
 </script>
-<script>fetch("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js").then(function(r){showErr("gstatic जवाब: "+r.status)}).catch(function(e){showErr("gstatic बंद है: "+e.message)});setTimeout(function(){if(/लोड हो रहा/.test(document.getElementById("app").innerText))showErr("6 सेकंड में लोड नहीं हुआ। Firebase की फ़ाइलें नहीं आईं।")},6000)</script>
-<script type="module" onerror="showErr('Firebase की फ़ाइलें लोड नहीं हुईं')">
+<script type="module" onerror="showErr('Firebase files failed to load')">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,collection,doc,getDoc,setDoc,addDoc,updateDoc,onSnapshot,query,where,arrayUnion}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-document.getElementById("app").insertAdjacentHTML("beforeend","<p class=mut style='padding:14px'>✔ Firebase फ़ाइलें आ गईं</p>");
 
-/* ===== यहाँ अपनी जानकारी भरें ===== */
+/* ===== Fill in your details here ===== */
 const CFG={
  name:"Rentrobe",
  firebase:{apiKey:"AIzaSyCB7PhvAE80MCnKT-mMnqFo4aJ3RJrEuBc",authDomain:"rentrobe-43f25.firebaseapp.com",projectId:"rentrobe-43f25",appId:"1:13702671707:web:d3ff3fbdfc820d7e7c7e7e"},
- admin:"artianoopdubey@gmail.com",
- upi:"anoopdubey292@oksbi",
- qr:"",
- gst:18
+ admin:"artianoopdubey@gmail.com",   // Admin's Gmail (same as in firestore.rules)
+ upi:"anoopdubey292@oksbi",        // Customers pay to this UPI
+ qr:"",                     // Optional: small QR image as data link
+ gst:18,                    // GST percentage
+ addr:"292 X Double Storey, Barra 2, Kanpur, Uttar Pradesh",   // Shown to owner after approval
+ mob:"8787279602"
 };
-const CATS=["कपड़े","ज्वेलरी","आर्टिफ़िशियल ज्वेलरी","बैग","जूते","एक्सेसरीज़","अन्य"];
-const ST={sent:"कोरियर रास्ते में",arrived:"पहुँचा, मंज़ूरी बाकी",live:"लाइव",returned:"मालिक को लौटाया",pay:"भुगतान जाँच में",ok:"बुकिंग पक्की",out:"ग्राहक के पास",back:"लौटा, जाँच बाकी",good:"जैसा गया वैसा आया",bad:"खराब",rej:"रद्द"};
+const CATS=["Clothes","Jewellery","Artificial Jewellery","Bags","Shoes","Accessories","Other"];
+const ST={new:"Waiting for price",offer:"Offer: needs your approval",approved:"Approved: send the parcel",sent:"Courier on the way",audit:"Audit: needs your approval",live:"Live",cancelled:"Cancelled",returned:"Returned to owner",pay:"Payment under review",ok:"Booking confirmed",out:"With customer",back:"Returned, check pending",good:"Came back as it went",bad:"Damaged",rej:"Rejected"};
 
 const app=initializeApp(CFG.firebase),au=getAuth(app),db=getFirestore(app);
-const S={u:null,role:null,tab:"",cat:"सभी",modal:null,items:[],books:[],users:{}},T={};let un=[];
+const S={u:null,role:null,tab:"",cat:"All",modal:null,edit:false,items:[],books:[],users:{}},T={};let un=[];
 const $=s=>document.querySelector(s),V=i=>($("#"+i)||{}).value||"";
 const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const R=n=>"₹"+Math.round(n||0).toLocaleString("en-IN"),D=s=>new Date(s).toLocaleDateString("en-IN",{day:"numeric",month:"short"});
 const own=b=>b.rent/2-((b.dry||0)+(b.stitch||0))/2+(b.st=="bad"?b.sec:0);
 const closed=b=>(b.st=="good"||b.st=="bad")&&b.ownerPaid&&(b.st=="bad"||b.secDone);
+const done=p=>!!(p&&p.name&&p.mob&&p.addr&&p.upi);
 const shrink=f=>new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,520/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6))};i.src=URL.createObjectURL(f)});
 const pick=cam=>new Promise(r=>{const e=document.createElement("input");e.type="file";e.accept="image/*";if(cam)e.capture="environment";e.onchange=()=>e.files[0]&&shrink(e.files[0]).then(r);e.click()});
 const r=()=>{const a=document.activeElement;if(a&&a.matches("input,select"))return;$("#app").innerHTML=view()};
 const col=n=>collection(db,n),ref=(n,i)=>doc(db,n,i);
-const upd=(n,i,d)=>updateDoc(ref(n,i),d).catch(e=>alert("त्रुटि: "+e.message));
+const upd=(n,i,d)=>updateDoc(ref(n,i),d).catch(e=>alert("Error: "+e.message));
 const mapd=s=>s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.t||0)-(a.t||0));
 
-/* ===== लॉगिन और डेटा ===== */
+/* ===== Login and data ===== */
 onAuthStateChanged(au,async u=>{
- un.forEach(f=>f());un=[];S.u=u;S.role=null;
+ un.forEach(f=>f());un=[];S.u=u;S.role=null;S.edit=false;
  if(u){const p=await getDoc(ref("users",u.uid));S.p=p.exists()?p.data():{};
   S.role=u.email==CFG.admin?"admin":S.p.role||null;sub()}
  r();
@@ -81,21 +83,28 @@ function sub(){
  else{on(query(col("items"),where("status","==","live")),x=>S.items=x);on(query(col("bookings"),where("cust","==",u)),x=>S.books=x)}
 }
 
-/* ===== दृश्य ===== */
+/* ===== Views ===== */
 const tb=a=>`<div class=tabs>${a.map(([k,l])=>`<button class="${(S.tab||a[0][0])==k?"on":"s"}" onclick="A.tab('${k}')">${l}</button>`).join("")}</div>`;
-const photo=(k,cam)=>`<button class=s onclick="A.snap('${k}',${cam?1:0})">📷 फ़ोटो</button><img id=p_${k} class=m style=display:none>`;
+const photo=(k,cam)=>`<button class=s onclick="A.snap('${k}',${cam?1:0})">📷 Photo</button><img id=p_${k} class=m style=display:none>`;
 const im=s=>s?`<img class=m src="${s}" onclick="this.classList.toggle('big')">`:"";
+function profileScreen(){
+ const p=S.p||{},first=!done(p);
+ return`<div class="c pf"><h1>${CFG.name}</h1><p class=mut style="margin:10px 0 18px">${first?"Complete your profile to continue":"Edit your profile"}</p>
+<div class=g><input id=nm placeholder="Name" value="${E(p.name||S.u.displayName||"")}"><input id=mb type=tel placeholder="Mobile number" value="${E(p.mob||"")}"><input id=ad placeholder="Full address" value="${E(p.addr||"")}"><input id=up placeholder="Your UPI ID" value="${E(p.upi||"")}"><p class=mut style="margin:6px 0">Name, mobile, address and UPI are required.</p>
+<div class=row><button onclick="A.prof()">Save</button>${first?"":`<button class=s onclick="A.editP(false)">Cancel</button>`}<button class=s onclick="A.out()" style="margin-left:auto">Log out</button></div></div></div>`;
+}
 function view(){
- if(!S.u)return`<div class=c><h1>${CFG.name}</h1><p class=mut style="margin:10px 0 24px">पहनो, लौटाओ, फिर सजो</p><button onclick="A.login()">गूगल से लॉगिन</button></div>`;
- if(!S.role)return`<div class=c><h1>${CFG.name}</h1><p class=mut style="margin:10px 0 20px">आप कौन हैं?</p><button onclick="A.setRole('cust')">मुझे किराए पर लेना है</button><br><br><button class=s onclick="A.setRole('owner')">मुझे अपना सामान किराए पर देना है</button></div>`;
- const k=S.role,sw=k=="admin"?"":`<button class=s onclick="A.setRole('${k=="cust"?"owner":"cust"}')">${k=="cust"?"देना है":"लेना है"}</button>`;
- return`<div class=row><h1 style=flex:1>${CFG.name}</h1>${sw}<button class=s onclick="A.out()">बाहर</button></div>`+(k=="admin"?admin():k=="owner"?owner():cust());
+ if(!S.u)return`<div class=c><h1>${CFG.name}</h1><p class=mut style="margin:10px 0 24px">Wear it, return it, shine again</p><button onclick="A.login()">Sign in with Google</button></div>`;
+ if(S.role!="admin"&&(!done(S.p)||S.edit))return profileScreen();
+ if(!S.role)return`<div class=c><h1>${CFG.name}</h1><p class=mut style="margin:10px 0 20px">Who are you?</p><button onclick="A.setRole('cust')">I want to rent</button><br><br><button class=s onclick="A.setRole('owner')">I want to rent out my items</button><br><br><button class=s onclick="A.out()">Log out</button></div>`;
+ const k=S.role,sw=k=="admin"?"":`<button class=s onclick="A.editP(true)">Profile</button><button class=s onclick="A.setRole('${k=="cust"?"owner":"cust"}')">${k=="cust"?"Lend":"Rent"}</button>`;
+ return`<div class=row><h1 style=flex:1>${CFG.name}</h1>${sw}<button class=s onclick="A.out()">Log out</button></div>`+(k=="admin"?admin():k=="owner"?owner():cust());
 }
 function cust(){
- let h=tb([["b","खोजें"],["m","मेरी बुकिंग"]]);
- if((S.tab||"b")=="b")h+=`<div class=tabs>${["सभी",...CATS].map(c=>`<button class="${S.cat==c?"on":"s"}" onclick="A.cat('${c}')">${c}</button>`).join("")}</div><div class=grid>`+
-  (S.items.filter(i=>S.cat=="सभी"||i.cat==S.cat).map(i=>`<div class=g onclick="A.open('${i.id}')"><img class=t src="${i.photo}"><b>${E(i.name)}</b><div class=mut>${E(i.size)} · ${R(i.rent)}</div></div>`).join("")||"<p class=mut>अभी कुछ उपलब्ध नहीं</p>")+"</div>";
- else h+=S.books.map(b=>bk(b,"c")).join("")||"<p class=mut>अभी कोई बुकिंग नहीं</p>";
+ let h=tb([["b","Browse"],["m","My bookings"]]);
+ if((S.tab||"b")=="b")h+=`<div class=tabs>${["All",...CATS].map(c=>`<button class="${S.cat==c?"on":"s"}" onclick="A.cat('${c}')">${c}</button>`).join("")}</div><div class=grid>`+
+  (S.items.filter(i=>S.cat=="All"||i.cat==S.cat).map(i=>`<div class=g onclick="A.open('${i.id}')"><img class=t src="${i.photo}"><b>${E(i.name)}</b><div class=mut>${E(i.size)} · ${R(i.rent)}</div></div>`).join("")||"<p class=mut>Nothing available right now</p>")+"</div>";
+ else h+=S.books.map(b=>bk(b,"c")).join("")||"<p class=mut>No bookings yet</p>";
  return h+modal();
 }
 function modal(){
@@ -103,85 +112,99 @@ function modal(){
  const sec=i.sh-i.rent,gst=i.rent*CFG.gst/100,tot=i.rent+gst+sec;
  return`<div class=modal><div class=g><div class=row><b style=flex:1>${E(i.name)}</b><button class=s onclick="A.open()">✕</button></div>
 <img class=t src="${i.photo}"><p class=mut>${E(i.cat)} · ${E(i.size)} · ${E(i.color)}</p>
-<p>किराया ${R(i.rent)}<br>जीएसटी ${CFG.gst}% ${R(gst)}<br>सिक्योरिटी (लौटने पर वापस) ${R(sec)}<br><b>कुल ${R(tot)}</b></p>
-<input id=f type=date><input id=t type=date><input id=cu placeholder="आपका यूपीआई (सिक्योरिटी वापसी के लिए)">
-<p class=mut style="margin-top:8px">${R(tot)} इस यूपीआई पर भेजें: <b>${E(CFG.upi)}</b></p>${CFG.qr?`<img class=m src="${CFG.qr}">`:""}
-<input id=utr placeholder="ट्रांज़ैक्शन नंबर">${photo("pay")}<br><br><button onclick="A.book('${i.id}')">बुकिंग भेजें</button></div></div>`;
+<p>Rent ${R(i.rent)}<br>GST ${CFG.gst}% ${R(gst)}<br>Security (refunded on return) ${R(sec)}<br><b>Total ${R(tot)}</b></p>
+<input id=f type=date><input id=t type=date><input id=cu placeholder="Your UPI (for security refund)" value="${E(S.p.upi||"")}">
+<p class=mut style="margin-top:8px">Send ${R(tot)} to this UPI: <b>${E(CFG.upi)}</b></p>${CFG.qr?`<img class=m src="${CFG.qr}">`:""}
+<input id=utr placeholder="Transaction number">${photo("pay")}<br><br><button onclick="A.book('${i.id}')">Submit booking</button></div></div>`;
 }
 function owner(){
- let h=tb([["i","मेरे सामान"],["a","जोड़ें"],["p","प्रोफ़ाइल"]]);const t=S.tab||"i";
- if(t=="a")return h+`<div class=g><input id=n placeholder="नाम"><select id=c>${CATS.map(c=>`<option>${c}</option>`).join("")}</select><input id=z placeholder="साइज़"><input id=o placeholder="रंग"><input id=pr type=number placeholder="सामान की कीमत ₹"><input id=rt type=number placeholder="सुझाया किराया ₹">${photo("item",1)}<br><br><button onclick="A.add()">जोड़ें</button></div>`;
- if(t=="p")return h+`<div class=g><input id=nm placeholder="नाम" value="${E(S.p.name||S.u.displayName)}"><input id=up placeholder="आपका यूपीआई आईडी" value="${E(S.p.upi||"")}"><button onclick="A.prof()">सहेजें</button></div>`;
- return h+(S.items.map(i=>{const bs=S.books.filter(b=>b.item==i.id);
-  return`<div class=g><div class=row>${im(i.photo)}<div style=flex:1><b>${E(i.name)}</b><br><span class=tag>${i.wreq?"वापसी माँगी":ST[i.status]}</span><div class=mut>${R(i.price)}${i.status=="live"?" · किराया "+R(i.rent):""}</div></div></div>`+
-  (i.status=="sent"&&!i.courier?`<input id=cc${i.id} type=number placeholder="कोरियर खर्च ₹"><input id=ct${i.id} placeholder="ट्रैकिंग नंबर"><button onclick="A.cour('${i.id}')">भेजा</button>`:i.courier?`<div class=mut>कोरियर ${R(i.courier)} · ${E(i.track)}${i.crefPaid?" · वापस मिला ✓":""}</div>`:"")+
-  (["live","arrived"].includes(i.status)&&!i.wreq?`<br><button class=s onclick="A.wreq('${i.id}')">कपड़ा वापस माँगें</button>`:"")+
-  bs.map(b=>bk(b,"o")).join("")+"</div>"}).join("")||"<p class=mut>सामान जोड़ें</p>");
+ let h=tb([["i","My items"],["a","Add"]]);const t=S.tab||"i";
+ if(t=="a")return h+`<div class=g><input id=n placeholder="Name"><select id=c>${CATS.map(c=>`<option>${c}</option>`).join("")}</select><input id=z placeholder="Size"><input id=o placeholder="Colour"><input id=pr type=number placeholder="Purchase price ₹">${photo("item",1)}<br><br><button onclick="A.add()">Submit</button><p class=mut>Admin will review the photo and purchase price, then suggest a second-hand price and rent.</p></div>`;
+ return h+(S.items.map(i=>{const bs=S.books.filter(b=>b.item==i.id),s=i.status;
+  let x=`<div class=g><div class=row>${im(i.photo)}<div style=flex:1><b>${E(i.name)}</b><br><span class=tag>${i.wreq?"Return requested":ST[s]}</span><div class=mut>Purchase ${R(i.price)}${i.sh?" · Second-hand "+R(i.sh)+" · Rent "+R(i.rent):""}</div></div></div>`;
+  if(s=="offer")x+=`<p>Admin's offer:<br>Second-hand price <b>${R(i.sh)}</b><br>Rent <b>${R(i.rent)}</b></p><button onclick="A.ok('${i.id}')">Approve</button> <button class=s onclick="A.no('${i.id}')">Cancel</button>`;
+  if(s=="approved")x+=`<p class=mut>Send the parcel to this address:<br><b>${E(CFG.addr)}</b><br>${E(CFG.mob)}</p><input id=cc${i.id} type=number placeholder="Courier cost ₹"><input id=ct${i.id} placeholder="Tracking number">${photo("s"+i.id,1)}<br><button onclick="A.sent('${i.id}')">Parcel sent</button><p class=mut>A photo of the courier slip is required. This cost is refunded after the first booking.</p>`;
+  if(i.courier)x+=`<div class=mut>Courier ${R(i.courier)} · ${E(i.track||"")}${i.crefPaid?" · Refunded ✓":""}</div>`+im(i.slip);
+  if(s=="audit")x+=`<p>Final price after audit:<br>Second-hand ${R(i.sh0)} → <b>${R(i.sh)}</b><br>Rent ${R(i.rent0)} → <b>${R(i.rent)}</b></p><p class=mut>${E(i.anote||"")}</p>${im(i.aph)}`+(i.wreq?`<p class=mut>Return has been requested</p>`:`<button onclick="A.accept('${i.id}')">Approve</button> <button class=s onclick="A.wreq('${i.id}')">Ask for item back</button><p class=mut>You will have to pay the return courier cost.</p>`);
+  if(s=="live"&&!i.wreq)x+=`<br><button class=s onclick="A.wreq('${i.id}')">Ask for item back</button><p class=mut>You will have to pay the return courier cost.</p>`;
+  return x+bs.map(b=>bk(b,"o")).join("")+"</div>"}).join("")||"<p class=mut>Add an item</p>");
 }
 function admin(){
- const B=S.books,pend=S.items.filter(i=>["sent","arrived"].includes(i.status)||i.wreq);
- let h=tb([["i","सामान"+(pend.length?" "+pend.length:"")],["p","भुगतान"],["b","बुकिंग"],["d","पूरी"]]);const t=S.tab||"i";
- if(t=="i")return h+(pend.map(i=>{const o=S.users[i.owner]||{};
-  return`<div class=g><div class=row>${im(i.photo)}${im(i.aph)}<div style=flex:1><b>${E(i.name)}</b> <span class=tag>${ST[i.status]}</span><div class=mut>${E(i.oname)} · ${E(i.cat)} · ${E(i.size)}<br>कीमत ${R(i.price)} · सुझाव ${R(i.sug)}<br>कोरियर ${R(i.courier)} ${E(i.track||"")}</div></div></div>`+
-  (i.status=="sent"?`${photo("a"+i.id,1)}<button onclick="A.arrive('${i.id}')">दुकान पर पहुँचा</button>`:"")+
-  (i.status=="arrived"?`<input id=sh${i.id} type=number placeholder="सेकंड-हैंड कीमत ₹" value="${i.price}"><input id=rn${i.id} type=number placeholder="किराया ₹" value="${i.sug}"><button onclick="A.approve('${i.id}')">मंज़ूर करें</button>`:"")+
-  (i.wreq?wd(i):"")+"</div>"}).join("")||"<p class=mut>कुछ बाकी नहीं</p>");
- if(t=="p")return h+(B.filter(b=>b.st=="pay").map(b=>bk(b,"a")).join("")||"<p class=mut>कोई भुगतान बाकी नहीं</p>");
- if(t=="b")return h+(B.filter(b=>b.st!="pay"&&b.st!="rej"&&!closed(b)).map(b=>bk(b,"a")).join("")||"<p class=mut>कोई चालू बुकिंग नहीं</p>");
+ const B=S.books,pend=S.items.filter(i=>["new","offer","approved","sent","audit"].includes(i.status)||i.wreq);
+ let h=tb([["i","Items"+(pend.length?" "+pend.length:"")],["p","Payments"],["b","Bookings"],["d","Completed"]]);const t=S.tab||"i";
+ if(t=="i")return h+(pend.map(i=>{const o=S.users[i.owner]||{},s=i.status;
+  let x=`<div class=g><div class=row>${im(i.photo)}${im(i.aph)}${im(i.slip)}<div style=flex:1><b>${E(i.name)}</b> <span class=tag>${i.wreq?"Return requested":ST[s]}</span><div class=mut>${E(i.oname)} · ${E(o.mob||"")} · ${E(i.cat)} · ${E(i.size)}<br>${E(o.addr||"")}<br>Purchase ${R(i.price)}${i.sh?" · Second-hand "+R(i.sh)+" · Rent "+R(i.rent):""}${i.courier?"<br>Courier "+R(i.courier)+" "+E(i.track||""):""}</div></div></div>`;
+  if(s=="new"||s=="offer")x+=`<input id=sh${i.id} type=number placeholder="Second-hand price ₹" value="${i.sh||""}"><input id=rn${i.id} type=number placeholder="Rent ₹" value="${i.rent||""}"><button onclick="A.offer('${i.id}')">Send offer</button>`;
+  if(s=="sent")x+=`<p class=mut>Once received, compare with the photo and check the price (can only be reduced):</p><input id=sh${i.id} type=number placeholder="Second-hand price ₹" value="${i.sh}"><input id=rn${i.id} type=number placeholder="Rent ₹" value="${i.rent}"><input id=an${i.id} placeholder="Reason for reducing price">${photo("a"+i.id,1)}<button onclick="A.arrive('${i.id}')">Arrived, audit done</button>`;
+  if(i.wreq)x+=wd(i);
+  return x+"</div>"}).join("")||"<p class=mut>Nothing pending</p>");
+ if(t=="p")return h+(B.filter(b=>b.st=="pay").map(b=>bk(b,"a")).join("")||"<p class=mut>No pending payments</p>");
+ if(t=="b")return h+(B.filter(b=>b.st!="pay"&&b.st!="rej"&&!closed(b)).map(b=>bk(b,"a")).join("")||"<p class=mut>No active bookings</p>");
  return h+B.filter(closed).map(b=>bk(b,"a")).join("");
 }
 function wd(i){
  const bs=S.books.filter(b=>b.item==i.id),act=bs.some(b=>["pay","ok","out","back"].includes(b.st)),unp=bs.some(b=>(b.st=="good"||b.st=="bad")&&!b.ownerPaid);
- return act?"<p class=mut>बुकिंग चल रही है, अभी वापसी नहीं</p>":unp?"<p class=mut>मालिक का पिछला हिस्सा बाकी है</p>":`<button onclick="A.wret('${i.id}')">वापसी मंज़ूर (मालिक कोरियर खर्च दे चुका)</button>`;
+ return act?"<p class=mut>A booking is in progress, return not possible yet</p>":unp?"<p class=mut>Owner's earlier share is still pending</p>":`<button onclick="A.wret('${i.id}')">Approve return (owner has paid courier cost)</button>`;
 }
 function bk(b,m){
  const it=S.items.find(x=>x.id==b.item)||{},o=S.users[b.owner]||{},cost=(b.dry||0)+(b.stitch||0);
- let h=`<div class=g style="background:rgba(255,255,255,.04)"><div class=row><b style=flex:1>${E(b.iname)}</b><span class=tag>${ST[b.st]}</span></div><div class=mut>${D(b.from)} – ${D(b.to)} · ${m=="a"?E(b.cname)+" · ":""}कुल ${R(b.total)}</div>`;
- if(m=="o"&&(b.st=="good"||b.st=="bad"))h+=`<div>आपका हिस्सा ${R(own(b))} · ${b.ownerPaid?"भेज दिया ✓":"बाकी"}</div>`;
- if(m=="o"&&b.st=="ok"&&!it.crefPaid&&it.courier)h+=`<div class=mut>कोरियर खर्च वापसी जल्द</div>`;
- if(m=="c"&&(b.st=="good"||b.st=="bad"))h+=`<div class=mut>${b.st=="bad"?"सिक्योरिटी ज़ब्त":b.secDone?"सिक्योरिटी लौटा दी ✓":"सिक्योरिटी जल्द लौटेगी"}</div>`;
+ let h=`<div class=g style="background:rgba(255,255,255,.04)"><div class=row><b style=flex:1>${E(b.iname)}</b><span class=tag>${ST[b.st]}</span></div><div class=mut>${D(b.from)} – ${D(b.to)} · ${m=="a"?E(b.cname)+" · ":""}Total ${R(b.total)}</div>`;
+ if(m=="o"&&(b.st=="good"||b.st=="bad"))h+=`<div>Your share ${R(own(b))} · ${b.ownerPaid?"Sent ✓":"Pending"}</div>`;
+ if(m=="o"&&b.st=="ok"&&!it.crefPaid&&it.courier)h+=`<div class=mut>Courier cost refund coming soon</div>`;
+ if(m=="c"&&(b.st=="good"||b.st=="bad"))h+=`<div class=mut>${b.st=="bad"?"Security forfeited":b.secDone?"Security refunded ✓":"Security will be refunded soon"}</div>`;
  if(m!="a")return h+"</div>";
- h+=`<div class=mut>यूटीआर ${E(b.utr)}</div>`+im(b.shot)+im(b.out)+im(b.inn);
- if(b.st=="pay")h+=`<br><button onclick="A.cfm('${b.id}')">भुगतान आ गया</button> <button class=s onclick="A.rej('${b.id}')">रद्द</button>`;
+ h+=`<div class=mut>UTR ${E(b.utr)}</div>`+im(b.shot)+im(b.out)+im(b.inn);
+ if(b.st=="pay")h+=`<br><button onclick="A.cfm('${b.id}')">Payment received</button> <button class=s onclick="A.rej('${b.id}')">Reject</button>`;
  if(b.st=="ok"){
-  if(it.courier&&!it.crefPaid)h+=`<br><button class=s onclick="A.cref('${b.item}')">मालिक को कोरियर खर्च ${R(it.courier)} भेजा (${E(o.upi||"")})</button>`;
-  h+=`<br><input id=dy${b.id} type=number placeholder="ड्राई क्लीन ₹" value="${b.dry||""}"><input id=st${b.id} type=number placeholder="स्टिचिंग ₹" value="${b.stitch||""}">${photo("o"+b.id,1)}<button onclick="A.give('${b.id}')">ग्राहक को दिया</button>`}
- if(b.st=="out")h+=`<br>${photo("i"+b.id,1)}<button onclick="A.back('${b.id}')">वापस आया</button>`;
- if(b.st=="back")h+=`<br><button onclick="A.ver('${b.id}','good')">जैसा गया वैसा आया</button> <button class=s onclick="A.ver('${b.id}','bad')">खराब</button>`;
+  if(it.courier&&!it.crefPaid)h+=`<br><button class=s onclick="A.cref('${b.item}')">Sent owner courier refund ${R(it.courier)} (${E(o.upi||"")})</button>`;
+  h+=`<br><input id=dy${b.id} type=number placeholder="Dry clean ₹" value="${b.dry||""}"><input id=st${b.id} type=number placeholder="Stitching ₹" value="${b.stitch||""}">${photo("o"+b.id,1)}<button onclick="A.give('${b.id}')">Given to customer</button>`}
+ if(b.st=="out")h+=`<br>${photo("i"+b.id,1)}<button onclick="A.back('${b.id}')">Item returned</button>`;
+ if(b.st=="back")h+=`<br><button onclick="A.ver('${b.id}','good')">Came back as it went</button> <button class=s onclick="A.ver('${b.id}','bad')">Damaged</button>`;
  if(b.st=="good"||b.st=="bad"){
-  h+=`<div class=mut>खर्च ${R(cost)} · मालिक का हिस्सा ${R(own(b))}</div>`;
-  if(b.st=="good"&&!b.secDone)h+=`<button class=s onclick="A.sec('${b.id}')">सिक्योरिटी ${R(b.sec)} लौटाई (${E(b.cupi||"")})</button> `;
-  if(!b.ownerPaid)h+=`<button onclick="A.paid('${b.id}')">मालिक को ${R(own(b))} भेज दिया (${E(o.upi||"")})</button>`}
+  h+=`<div class=mut>Costs ${R(cost)} · Owner's share ${R(own(b))}</div>`;
+  if(b.st=="good"&&!b.secDone)h+=`<button class=s onclick="A.sec('${b.id}')">Refunded security ${R(b.sec)} (${E(b.cupi||"")})</button> `;
+  if(!b.ownerPaid)h+=`<button onclick="A.paid('${b.id}')">Sent owner ${R(own(b))} (${E(o.upi||"")})</button>`}
  return h+"</div>";
 }
 
-/* ===== क्रियाएँ ===== */
+/* ===== Actions ===== */
 const A=window.A={
  login:()=>signInWithPopup(au,new GoogleAuthProvider()).catch(e=>alert(e.message)),
  out:()=>signOut(au),
+ editP:v=>{S.edit=v;r()},
  setRole:async k=>{S.p={...S.p,role:k,name:S.p.name||S.u.displayName,email:S.u.email};await setDoc(ref("users",S.u.uid),S.p,{merge:true});S.role=k;S.items=[];S.books=[];sub();r()},
  tab:t=>{S.tab=t;r()},cat:c=>{S.cat=c;r()},open:i=>{S.modal=i||null;r()},
  snap:async(k,c)=>{T[k]=await pick(c);const e=$("#p_"+k);if(e){e.src=T[k];e.style.display="block"}},
- prof:async()=>{S.p={...S.p,name:V("nm"),upi:V("up")};await setDoc(ref("users",S.u.uid),S.p,{merge:true});alert("सहेज लिया")},
- add:async()=>{if(!T.item||!V("n")||!V("pr"))return alert("नाम, कीमत और फ़ोटो ज़रूरी हैं");
-  await addDoc(col("items"),{owner:S.u.uid,oname:S.p.name||S.u.displayName,name:V("n"),cat:V("c"),size:V("z"),color:V("o"),price:+V("pr"),sug:+V("rt")||0,photo:T.item,status:"sent",busy:[],t:Date.now()});
+ prof:async()=>{const p={name:V("nm").trim(),mob:V("mb").trim(),addr:V("ad").trim(),upi:V("up").trim()};if(!p.name||!p.mob||!p.addr||!p.upi)return alert("Name, mobile, address and UPI are all required");
+  S.p={...S.p,...p,email:S.u.email};await setDoc(ref("users",S.u.uid),S.p,{merge:true});S.edit=false;r()},
+ add:async()=>{if(!T.item||!V("n")||!V("pr"))return alert("Name, purchase price and photo are required");
+  await addDoc(col("items"),{owner:S.u.uid,oname:S.p.name||S.u.displayName,name:V("n"),cat:V("c"),size:V("z"),color:V("o"),price:+V("pr"),photo:T.item,status:"new",busy:[],t:Date.now()});
   T.item=null;S.tab="i";r()},
- cour:i=>upd("items",i,{courier:+V("cc"+i)||0,track:V("ct"+i)}),
+ offer:i=>{const sh=+V("sh"+i),rn=+V("rn"+i);if(!(sh>rn&&rn>0))return alert("Second-hand price must be higher than rent");upd("items",i,{status:"offer",sh,rent:rn})},
+ ok:i=>upd("items",i,{status:"approved"}),
+ no:i=>upd("items",i,{status:"cancelled"}),
+ sent:i=>{const c=+V("cc"+i);if(!c||!T["s"+i])return alert("Courier cost and slip photo are required");upd("items",i,{status:"sent",courier:c,track:V("ct"+i),slip:T["s"+i]})},
  wreq:i=>upd("items",i,{wreq:true}),
- arrive:i=>T["a"+i]?upd("items",i,{status:"arrived",aph:T["a"+i]}):alert("पहुँचने की फ़ोटो लें"),
- approve:i=>{const sh=+V("sh"+i),rn=+V("rn"+i);if(!(sh>rn&&rn>0))return alert("कीमत किराये से ज़्यादा होनी चाहिए");upd("items",i,{status:"live",sh,rent:rn})},
+ arrive:i=>{const it=S.items.find(x=>x.id==i),sh=+V("sh"+i),rn=+V("rn"+i);
+  if(!T["a"+i])return alert("Take an arrival photo");
+  if(!(sh>rn&&rn>0))return alert("Second-hand price must be higher than rent");
+  if(sh>it.sh||rn>it.rent)return alert("Prices can only be reduced during audit");
+  if(sh==it.sh&&rn==it.rent)return upd("items",i,{status:"live",aph:T["a"+i]});
+  if(!V("an"+i))return alert("Write the reason for reducing the price");
+  upd("items",i,{status:"audit",aph:T["a"+i],sh0:it.sh,rent0:it.rent,sh,rent:rn,anote:V("an"+i)})},
+ accept:i=>upd("items",i,{status:"live"}),
  wret:i=>upd("items",i,{status:"returned",wreq:false}),
  book:async i=>{const it=S.items.find(x=>x.id==i),f=V("f"),t=V("t");
-  if(!f||!t||t<f||!V("utr")||!T.pay)return alert("तारीख़ें, ट्रांज़ैक्शन नंबर और स्क्रीनशॉट भरें");
-  if((it.busy||[]).some(b=>f<=b.t&&t>=b.f))return alert("इन तारीख़ों पर बुक है");
+  if(!f||!t||t<f||!V("utr")||!T.pay)return alert("Fill in dates, transaction number and screenshot");
+  if((it.busy||[]).some(b=>f<=b.t&&t>=b.f))return alert("Already booked on these dates");
   const sec=it.sh-it.rent,gst=it.rent*CFG.gst/100;
   await addDoc(col("bookings"),{item:i,iname:it.name,owner:it.owner,cust:S.u.uid,cname:S.p.name||S.u.displayName,from:f,to:t,rent:it.rent,gst,sec,total:it.rent+gst+sec,utr:V("utr"),cupi:V("cu"),shot:T.pay,st:"pay",dry:0,stitch:0,t:Date.now()});
   T.pay=null;S.modal=null;S.tab="m";r()},
  cfm:async i=>{const b=S.books.find(x=>x.id==i);await upd("bookings",i,{st:"ok"});await upd("items",b.item,{busy:arrayUnion({f:b.from,t:b.to})})},
  rej:i=>upd("bookings",i,{st:"rej"}),
  cref:i=>upd("items",i,{crefPaid:true}),
- give:i=>T["o"+i]?upd("bookings",i,{st:"out",out:T["o"+i],dry:+V("dy"+i)||0,stitch:+V("st"+i)||0}):alert("देते समय की फ़ोटो लें"),
- back:i=>T["i"+i]?upd("bookings",i,{st:"back",inn:T["i"+i]}):alert("लौटने की फ़ोटो लें"),
+ give:i=>T["o"+i]?upd("bookings",i,{st:"out",out:T["o"+i],dry:+V("dy"+i)||0,stitch:+V("st"+i)||0}):alert("Take a photo while handing over"),
+ back:i=>T["i"+i]?upd("bookings",i,{st:"back",inn:T["i"+i]}):alert("Take a photo on return"),
  ver:(i,v)=>upd("bookings",i,{st:v}),
  sec:i=>upd("bookings",i,{secDone:true}),
  paid:i=>upd("bookings",i,{ownerPaid:true})
