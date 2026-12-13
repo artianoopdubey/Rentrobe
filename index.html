@@ -21,6 +21,8 @@ img.m{width:84px;height:84px;object-fit:cover;border-radius:10px;margin:4px 4px 
 img.big{width:100%;height:auto}
 .tabs{display:flex;gap:6px;overflow:auto;margin:10px 0}.tabs button{white-space:nowrap}
 .mut{color:#9ab}.tag{font-size:12px;padding:2px 9px;border-radius:20px;border:1px solid rgba(255,255,255,.22)}
+.warn{color:#f99}
+.note{border-color:rgba(240,198,168,.6);background:rgba(240,198,168,.1)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(6px);overflow:auto;padding:14px;z-index:5}
 .modal .g{max-width:560px;margin:auto;background:rgba(20,24,32,.85)}
 h1{font-weight:300;letter-spacing:3px}
@@ -45,17 +47,24 @@ const CFG={
  upi:"anoopdubey292@oksbi",        // Customers pay to this UPI
  qr:"",                     // Optional: small QR image as data link
  gst:18,                    // GST percentage
+ pen:500,                   // Late return penalty per day (deducted from security)
  addr:"292 X Double Storey, Barra 2, Kanpur, Uttar Pradesh",   // Shown to owner after approval
  mob:"8787279602"
 };
-const CATS=["Clothes","Jewellery","Artificial Jewellery","Bags","Shoes","Accessories","Other"];
+const CATS=["Clothes","Artificial Jewellery","Bags","Shoes","Accessories","Other"];
 const ST={new:"Waiting for price",offer:"Offer: needs your approval",approved:"Approved: send the parcel",sent:"Courier on the way",audit:"Audit: needs your approval",live:"Live",cancelled:"Cancelled",returned:"Returned to owner",pay:"Payment under review",ok:"Booking confirmed",out:"With customer",back:"Returned, check pending",good:"Came back as it went",bad:"Damaged",rej:"Rejected"};
 
 const app=initializeApp(CFG.firebase),au=getAuth(app),db=getFirestore(app);
-const S={u:null,role:null,tab:"",cat:"All",modal:null,edit:false,items:[],books:[],users:{}},T={};let un=[];
+const S={u:null,role:null,tab:"",cat:"All",modal:null,edit:false,notes:[],items:[],books:[],users:{}},T={};let un=[];
 const $=s=>document.querySelector(s),V=i=>($("#"+i)||{}).value||"";
 const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const R=n=>"₹"+Math.round(n||0).toLocaleString("en-IN"),D=s=>new Date(s).toLocaleDateString("en-IN",{day:"numeric",month:"short"});
+const R=n=>"₹"+Math.round(n||0).toLocaleString("en-IN");
+const D=s=>new Date(s+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+const ad=(s,n)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const td=()=>new Date().toLocaleDateString("en-CA");
+const dd=(a,b)=>Math.round((new Date(a+"T00:00:00Z")-new Date(b+"T00:00:00Z"))/864e5);
+const bd=b=>b.to&&b.to!=b.from?D(b.from)+" – "+D(b.to):D(b.from);
+const late=b=>Math.max(0,dd(td(),ad(b.to||b.from,1)));
 const own=b=>b.rent/2-((b.dry||0)+(b.stitch||0))/2+(b.st=="bad"?b.sec:0);
 const closed=b=>(b.st=="good"||b.st=="bad")&&b.ownerPaid&&(b.st=="bad"||b.secDone);
 const done=p=>!!(p&&p.name&&p.mob&&p.addr&&p.upi);
@@ -66,9 +75,19 @@ const col=n=>collection(db,n),ref=(n,i)=>doc(db,n,i);
 const upd=(n,i,d)=>updateDoc(ref(n,i),d).catch(e=>alert("Error: "+e.message));
 const mapd=s=>s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.t||0)-(a.t||0));
 
+/* ===== Notification for confirmed bookings ===== */
+function chk(x){
+ try{
+  const k="seen_"+S.u.uid,seen=JSON.parse(localStorage.getItem(k)||"[]");
+  const n=x.filter(b=>b.st=="ok"&&!seen.includes(b.id));
+  S.notes=n.map(b=>({id:b.id,txt:"✅ "+b.iname+" is booked for "+D(b.from)+". Please pick it up through the app on "+D(ad(b.from,-1))+" between 10 AM and 9 PM. Return it by "+D(ad(b.from,1))+"."}));
+  if(window.Notification&&Notification.permission=="granted")S.notes.forEach(o=>{try{new Notification("Rentrobe booking confirmed",{body:o.txt})}catch(e){}});
+ }catch(e){}
+}
+
 /* ===== Login and data ===== */
 onAuthStateChanged(au,async u=>{
- un.forEach(f=>f());un=[];S.u=u;S.role=null;S.edit=false;
+ un.forEach(f=>f());un=[];S.u=u;S.role=null;S.edit=false;S.notes=[];
  if(u){const p=await getDoc(ref("users",u.uid));S.p=p.exists()?p.data():{};
   S.role=u.email==CFG.admin?"admin":S.p.role||null;sub()}
  r();
@@ -80,7 +99,7 @@ function sub(){
  if(k=="admin"){on(col("items"),x=>S.items=x);on(col("bookings"),x=>S.books=x);
   on(col("users"),x=>{S.users={};x.forEach(y=>S.users[y.id]=y)})}
  else if(k=="owner"){on(query(col("items"),where("owner","==",u)),x=>S.items=x);on(query(col("bookings"),where("owner","==",u)),x=>S.books=x)}
- else{on(query(col("items"),where("status","==","live")),x=>S.items=x);on(query(col("bookings"),where("cust","==",u)),x=>S.books=x)}
+ else{on(query(col("items"),where("status","==","live")),x=>S.items=x);on(query(col("bookings"),where("cust","==",u)),x=>{S.books=x;chk(x)})}
 }
 
 /* ===== Views ===== */
@@ -101,31 +120,37 @@ function view(){
  return`<div class=row><h1 style=flex:1>${CFG.name}</h1>${sw}<button class=s onclick="A.out()">Log out</button></div>`+(k=="admin"?admin():k=="owner"?owner():cust());
 }
 function cust(){
- let h=tb([["b","Browse"],["m","My bookings"]]);
+ let h=S.notes.length?`<div class="g note">${S.notes.map(o=>`<p style="margin-bottom:8px">${E(o.txt)}</p>`).join("")}<button onclick="A.dis()">OK, got it</button></div>`:"";
+ h+=tb([["b","Browse"],["m","My bookings"]]);
  if((S.tab||"b")=="b")h+=`<div class=tabs>${["All",...CATS].map(c=>`<button class="${S.cat==c?"on":"s"}" onclick="A.cat('${c}')">${c}</button>`).join("")}</div><div class=grid>`+
-  (S.items.filter(i=>S.cat=="All"||i.cat==S.cat).map(i=>`<div class=g onclick="A.open('${i.id}')"><img class=t src="${i.photo}"><b>${E(i.name)}</b><div class=mut>${E(i.size)} · ${R(i.rent)}</div></div>`).join("")||"<p class=mut>Nothing available right now</p>")+"</div>";
+  (S.items.filter(i=>S.cat=="All"||i.cat==S.cat).map(i=>`<div class=g onclick="A.open('${i.id}')"><img class=t src="${i.photo}"><b>${E(i.name)}</b><div class=mut>${E(i.size)} · ${R(i.rent)}/day</div></div>`).join("")||"<p class=mut>Nothing available right now</p>")+"</div>";
  else h+=S.books.map(b=>bk(b,"c")).join("")||"<p class=mut>No bookings yet</p>";
  return h+modal();
 }
 function modal(){
  const i=S.items.find(x=>x.id==S.modal);if(!i)return"";
  const sec=i.sh-i.rent,gst=i.rent*CFG.gst/100,tot=i.rent+gst+sec;
+ const busy=(i.busy||[]).map(b=>D(b.f)+" – "+D(b.t)).join(", ");
  return`<div class=modal><div class=g><div class=row><b style=flex:1>${E(i.name)}</b><button class=s onclick="A.open()">✕</button></div>
 <img class=t src="${i.photo}"><p class=mut>${E(i.cat)} · ${E(i.size)} · ${E(i.color)}</p>
-<p>Rent ${R(i.rent)}<br>GST ${CFG.gst}% ${R(gst)}<br>Security (refunded on return) ${R(sec)}<br><b>Total ${R(tot)}</b></p>
-<input id=f type=date><input id=t type=date><input id=cu placeholder="Your UPI (for security refund)" value="${E(S.p.upi||"")}">
+<p>Rent (1 day) ${R(i.rent)}<br>GST ${CFG.gst}% ${R(gst)}<br>Security (refunded on return) ${R(sec)}<br><b>Total ${R(tot)}</b></p>
+<p class=mut style="margin-top:8px">Select your booking date (rent is per day):</p>
+<input id=f type=date min="${ad(td(),1)}">
+${busy?`<p class=warn style="font-size:13px">Not available: ${busy}</p>`:""}
+<p class=mut style="font-size:13px">You will receive the item on the day before your date (10 AM – 9 PM) and must return it the day after. If not returned the next day, ${R(CFG.pen)} per day will be deducted from your security.</p>
+<input id=cu placeholder="Your UPI (for security refund)" value="${E(S.p.upi||"")}">
 <p class=mut style="margin-top:8px">Send ${R(tot)} to this UPI: <b>${E(CFG.upi)}</b></p>${CFG.qr?`<img class=m src="${CFG.qr}">`:""}
 <input id=utr placeholder="Transaction number">${photo("pay")}<br><br><button onclick="A.book('${i.id}')">Submit booking</button></div></div>`;
 }
 function owner(){
  let h=tb([["i","My items"],["a","Add"]]);const t=S.tab||"i";
- if(t=="a")return h+`<div class=g><input id=n placeholder="Name"><select id=c>${CATS.map(c=>`<option>${c}</option>`).join("")}</select><input id=z placeholder="Size"><input id=o placeholder="Colour"><input id=pr type=number placeholder="Purchase price ₹">${photo("item",1)}<br><br><button onclick="A.add()">Submit</button><p class=mut>Admin will review the photo and purchase price, then suggest a second-hand price and rent.</p></div>`;
+ if(t=="a")return h+`<div class=g><input id=n placeholder="Name"><select id=c>${CATS.map(c=>`<option>${c}</option>`).join("")}</select><input id=z placeholder="Size"><input id=o placeholder="Colour"><input id=pr type=number placeholder="Purchase price ₹">${photo("item",1)}<br><br><button onclick="A.add()">Submit</button><p class=mut>Admin will review the photo and purchase price, then suggest a second-hand price and rent per day.</p></div>`;
  return h+(S.items.map(i=>{const bs=S.books.filter(b=>b.item==i.id),s=i.status;
-  let x=`<div class=g><div class=row>${im(i.photo)}<div style=flex:1><b>${E(i.name)}</b><br><span class=tag>${i.wreq?"Return requested":ST[s]}</span><div class=mut>Purchase ${R(i.price)}${i.sh?" · Second-hand "+R(i.sh)+" · Rent "+R(i.rent):""}</div></div></div>`;
-  if(s=="offer")x+=`<p>Admin's offer:<br>Second-hand price <b>${R(i.sh)}</b><br>Rent <b>${R(i.rent)}</b></p><button onclick="A.ok('${i.id}')">Approve</button> <button class=s onclick="A.no('${i.id}')">Cancel</button>`;
+  let x=`<div class=g><div class=row>${im(i.photo)}<div style=flex:1><b>${E(i.name)}</b><br><span class=tag>${i.wreq?"Return requested":ST[s]}</span><div class=mut>Purchase ${R(i.price)}${i.sh?" · Second-hand "+R(i.sh)+" · Rent/day "+R(i.rent):""}</div></div></div>`;
+  if(s=="offer")x+=`<p>Admin's offer:<br>Second-hand price <b>${R(i.sh)}</b><br>Rent per day <b>${R(i.rent)}</b></p><button onclick="A.ok('${i.id}')">Approve</button> <button class=s onclick="A.no('${i.id}')">Cancel</button>`;
   if(s=="approved")x+=`<p class=mut>Send the parcel to this address:<br><b>${E(CFG.addr)}</b><br>${E(CFG.mob)}</p><input id=cc${i.id} type=number placeholder="Courier cost ₹"><input id=ct${i.id} placeholder="Tracking number">${photo("s"+i.id,1)}<br><button onclick="A.sent('${i.id}')">Parcel sent</button><p class=mut>A photo of the courier slip is required. This cost is refunded after the first booking.</p>`;
   if(i.courier)x+=`<div class=mut>Courier ${R(i.courier)} · ${E(i.track||"")}${i.crefPaid?" · Refunded ✓":""}</div>`+im(i.slip);
-  if(s=="audit")x+=`<p>Final price after audit:<br>Second-hand ${R(i.sh0)} → <b>${R(i.sh)}</b><br>Rent ${R(i.rent0)} → <b>${R(i.rent)}</b></p><p class=mut>${E(i.anote||"")}</p>${im(i.aph)}`+(i.wreq?`<p class=mut>Return has been requested</p>`:`<button onclick="A.accept('${i.id}')">Approve</button> <button class=s onclick="A.wreq('${i.id}')">Ask for item back</button><p class=mut>You will have to pay the return courier cost.</p>`);
+  if(s=="audit")x+=`<p>Final price after audit:<br>Second-hand ${R(i.sh0)} → <b>${R(i.sh)}</b><br>Rent/day ${R(i.rent0)} → <b>${R(i.rent)}</b></p><p class=mut>${E(i.anote||"")}</p>${im(i.aph)}`+(i.wreq?`<p class=mut>Return has been requested</p>`:`<button onclick="A.accept('${i.id}')">Approve</button> <button class=s onclick="A.wreq('${i.id}')">Ask for item back</button><p class=mut>You will have to pay the return courier cost.</p>`);
   if(s=="live"&&!i.wreq)x+=`<br><button class=s onclick="A.wreq('${i.id}')">Ask for item back</button><p class=mut>You will have to pay the return courier cost.</p>`;
   return x+bs.map(b=>bk(b,"o")).join("")+"</div>"}).join("")||"<p class=mut>Add an item</p>");
 }
@@ -133,9 +158,9 @@ function admin(){
  const B=S.books,pend=S.items.filter(i=>["new","offer","approved","sent","audit"].includes(i.status)||i.wreq);
  let h=tb([["i","Items"+(pend.length?" "+pend.length:"")],["p","Payments"],["b","Bookings"],["d","Completed"]]);const t=S.tab||"i";
  if(t=="i")return h+(pend.map(i=>{const o=S.users[i.owner]||{},s=i.status;
-  let x=`<div class=g><div class=row>${im(i.photo)}${im(i.aph)}${im(i.slip)}<div style=flex:1><b>${E(i.name)}</b> <span class=tag>${i.wreq?"Return requested":ST[s]}</span><div class=mut>${E(i.oname)} · ${E(o.mob||"")} · ${E(i.cat)} · ${E(i.size)}<br>${E(o.addr||"")}<br>Purchase ${R(i.price)}${i.sh?" · Second-hand "+R(i.sh)+" · Rent "+R(i.rent):""}${i.courier?"<br>Courier "+R(i.courier)+" "+E(i.track||""):""}</div></div></div>`;
-  if(s=="new"||s=="offer")x+=`<input id=sh${i.id} type=number placeholder="Second-hand price ₹" value="${i.sh||""}"><input id=rn${i.id} type=number placeholder="Rent ₹" value="${i.rent||""}"><button onclick="A.offer('${i.id}')">Send offer</button>`;
-  if(s=="sent")x+=`<p class=mut>Once received, compare with the photo and check the price (can only be reduced):</p><input id=sh${i.id} type=number placeholder="Second-hand price ₹" value="${i.sh}"><input id=rn${i.id} type=number placeholder="Rent ₹" value="${i.rent}"><input id=an${i.id} placeholder="Reason for reducing price">${photo("a"+i.id,1)}<button onclick="A.arrive('${i.id}')">Arrived, audit done</button>`;
+  let x=`<div class=g><div class=row>${im(i.photo)}${im(i.aph)}${im(i.slip)}<div style=flex:1><b>${E(i.name)}</b> <span class=tag>${i.wreq?"Return requested":ST[s]}</span><div class=mut>${E(i.oname)} · ${E(o.mob||"")} · ${E(i.cat)} · ${E(i.size)}<br>${E(o.addr||"")}<br>Purchase ${R(i.price)}${i.sh?" · Second-hand "+R(i.sh)+" · Rent/day "+R(i.rent):""}${i.courier?"<br>Courier "+R(i.courier)+" "+E(i.track||""):""}</div></div></div>`;
+  if(s=="new"||s=="offer")x+=`<input id=sh${i.id} type=number placeholder="Second-hand price ₹" value="${i.sh||""}"><input id=rn${i.id} type=number placeholder="Rent per day ₹" value="${i.rent||""}"><button onclick="A.offer('${i.id}')">Send offer</button>`;
+  if(s=="sent")x+=`<p class=mut>Once received, compare with the photo and check the price (can only be reduced):</p><input id=sh${i.id} type=number placeholder="Second-hand price ₹" value="${i.sh}"><input id=rn${i.id} type=number placeholder="Rent per day ₹" value="${i.rent}"><input id=an${i.id} placeholder="Reason for reducing price">${photo("a"+i.id,1)}<button onclick="A.arrive('${i.id}')">Arrived, audit done</button>`;
   if(i.wreq)x+=wd(i);
   return x+"</div>"}).join("")||"<p class=mut>Nothing pending</p>");
  if(t=="p")return h+(B.filter(b=>b.st=="pay").map(b=>bk(b,"a")).join("")||"<p class=mut>No pending payments</p>");
@@ -147,22 +172,26 @@ function wd(i){
  return act?"<p class=mut>A booking is in progress, return not possible yet</p>":unp?"<p class=mut>Owner's earlier share is still pending</p>":`<button onclick="A.wret('${i.id}')">Approve return (owner has paid courier cost)</button>`;
 }
 function bk(b,m){
- const it=S.items.find(x=>x.id==b.item)||{},o=S.users[b.owner]||{},cost=(b.dry||0)+(b.stitch||0);
- let h=`<div class=g style="background:rgba(255,255,255,.04)"><div class=row><b style=flex:1>${E(b.iname)}</b><span class=tag>${ST[b.st]}</span></div><div class=mut>${D(b.from)} – ${D(b.to)} · ${m=="a"?E(b.cname)+" · ":""}Total ${R(b.total)}</div>`;
+ const it=S.items.find(x=>x.id==b.item)||{},o=S.users[b.owner]||{},cost=(b.dry||0)+(b.stitch||0),pen=b.pen||0;
+ let h=`<div class=g style="background:rgba(255,255,255,.04)"><div class=row><b style=flex:1>${E(b.iname)}</b><span class=tag>${ST[b.st]}</span></div><div class=mut>${bd(b)} · ${m=="a"?E(b.cname)+" · ":""}Total ${R(b.total)}</div>`;
  if(m=="o"&&(b.st=="good"||b.st=="bad"))h+=`<div>Your share ${R(own(b))} · ${b.ownerPaid?"Sent ✓":"Pending"}</div>`;
  if(m=="o"&&b.st=="ok"&&!it.crefPaid&&it.courier)h+=`<div class=mut>Courier cost refund coming soon</div>`;
- if(m=="c"&&(b.st=="good"||b.st=="bad"))h+=`<div class=mut>${b.st=="bad"?"Security forfeited":b.secDone?"Security refunded ✓":"Security will be refunded soon"}</div>`;
+ if(m=="c"&&b.st=="ok")h+=`<div class=mut>📦 Pick up on <b>${D(ad(b.from,-1))}</b>, 10 AM – 9 PM, through the app<br>Address: ${E(CFG.addr)} · ${E(CFG.mob)}<br>Return by <b>${D(ad(b.to||b.from,1))}</b> (${R(CFG.pen)}/day penalty from security if late)</div>`;
+ if(m=="c"&&b.st=="out"){const n=late(b);h+=`<div class=mut>Return by <b>${D(ad(b.to||b.from,1))}</b></div>`+(n>0?`<div class=warn>Overdue ${n} day(s): penalty ${R(Math.min(n*CFG.pen,b.sec))} will be deducted from your security</div>`:"")}
+ if(m=="c"&&(b.st=="good"||b.st=="bad"))h+=`<div class=mut>${b.st=="bad"?"Security forfeited":b.secDone?"Security refunded ✓ "+R(b.sec-pen):"Security "+R(b.sec-pen)+" will be refunded soon"}${b.st=="good"&&pen?" (late penalty "+R(pen)+" deducted)":""}</div>`;
  if(m!="a")return h+"</div>";
  h+=`<div class=mut>UTR ${E(b.utr)}</div>`+im(b.shot)+im(b.out)+im(b.inn);
  if(b.st=="pay")h+=`<br><button onclick="A.cfm('${b.id}')">Payment received</button> <button class=s onclick="A.rej('${b.id}')">Reject</button>`;
  if(b.st=="ok"){
+  h+=`<div class=mut>Pickup day: ${D(ad(b.from,-1))} · Return due: ${D(ad(b.to||b.from,1))}</div>`;
   if(it.courier&&!it.crefPaid)h+=`<br><button class=s onclick="A.cref('${b.item}')">Sent owner courier refund ${R(it.courier)} (${E(o.upi||"")})</button>`;
   h+=`<br><input id=dy${b.id} type=number placeholder="Dry clean ₹" value="${b.dry||""}"><input id=st${b.id} type=number placeholder="Stitching ₹" value="${b.stitch||""}">${photo("o"+b.id,1)}<button onclick="A.give('${b.id}')">Given to customer</button>`}
- if(b.st=="out")h+=`<br>${photo("i"+b.id,1)}<button onclick="A.back('${b.id}')">Item returned</button>`;
+ if(b.st=="out"){const n=late(b);h+=`<div class=mut>Return due: ${D(ad(b.to||b.from,1))}</div>`+(n>0?`<div class=warn>Overdue ${n} day(s) · penalty so far ${R(Math.min(n*CFG.pen,b.sec))}</div>`:"")+`<br>${photo("i"+b.id,1)}<button onclick="A.back('${b.id}')">Item returned</button>`}
  if(b.st=="back")h+=`<br><button onclick="A.ver('${b.id}','good')">Came back as it went</button> <button class=s onclick="A.ver('${b.id}','bad')">Damaged</button>`;
  if(b.st=="good"||b.st=="bad"){
   h+=`<div class=mut>Costs ${R(cost)} · Owner's share ${R(own(b))}</div>`;
-  if(b.st=="good"&&!b.secDone)h+=`<button class=s onclick="A.sec('${b.id}')">Refunded security ${R(b.sec)} (${E(b.cupi||"")})</button> `;
+  if(b.late)h+=`<div class=warn>Returned ${b.late} day(s) late · penalty ${R(pen)} deducted from security</div>`;
+  if(b.st=="good"&&!b.secDone)h+=`<button class=s onclick="A.sec('${b.id}')">Refunded security ${R(b.sec-pen)} (${E(b.cupi||"")})</button> `;
   if(!b.ownerPaid)h+=`<button onclick="A.paid('${b.id}')">Sent owner ${R(own(b))} (${E(o.upi||"")})</button>`}
  return h+"</div>";
 }
@@ -172,6 +201,7 @@ const A=window.A={
  login:()=>signInWithPopup(au,new GoogleAuthProvider()).catch(e=>alert(e.message)),
  out:()=>signOut(au),
  editP:v=>{S.edit=v;r()},
+ dis:()=>{try{const k="seen_"+S.u.uid,seen=JSON.parse(localStorage.getItem(k)||"[]");S.notes.forEach(o=>seen.push(o.id));localStorage.setItem(k,JSON.stringify(seen))}catch(e){}S.notes=[];r()},
  setRole:async k=>{S.p={...S.p,role:k,name:S.p.name||S.u.displayName,email:S.u.email};await setDoc(ref("users",S.u.uid),S.p,{merge:true});S.role=k;S.items=[];S.books=[];sub();r()},
  tab:t=>{S.tab=t;r()},cat:c=>{S.cat=c;r()},open:i=>{S.modal=i||null;r()},
  snap:async(k,c)=>{T[k]=await pick(c);const e=$("#p_"+k);if(e){e.src=T[k];e.style.display="block"}},
@@ -194,17 +224,20 @@ const A=window.A={
   upd("items",i,{status:"audit",aph:T["a"+i],sh0:it.sh,rent0:it.rent,sh,rent:rn,anote:V("an"+i)})},
  accept:i=>upd("items",i,{status:"live"}),
  wret:i=>upd("items",i,{status:"returned",wreq:false}),
- book:async i=>{const it=S.items.find(x=>x.id==i),f=V("f"),t=V("t");
-  if(!f||!t||t<f||!V("utr")||!T.pay)return alert("Fill in dates, transaction number and screenshot");
-  if((it.busy||[]).some(b=>f<=b.t&&t>=b.f))return alert("Already booked on these dates");
+ book:async i=>{const it=S.items.find(x=>x.id==i),f=V("f");
+  if(!f||!V("utr")||!T.pay)return alert("Select a date and fill in transaction number and screenshot");
+  if(f<=td())return alert("Please select a date from tomorrow onwards");
+  if((it.busy||[]).some(b=>f>=b.f&&f<=b.t))return alert("This date is not available. Please choose another date");
+  try{if(window.Notification&&Notification.permission=="default")Notification.requestPermission()}catch(e){}
   const sec=it.sh-it.rent,gst=it.rent*CFG.gst/100;
-  await addDoc(col("bookings"),{item:i,iname:it.name,owner:it.owner,cust:S.u.uid,cname:S.p.name||S.u.displayName,from:f,to:t,rent:it.rent,gst,sec,total:it.rent+gst+sec,utr:V("utr"),cupi:V("cu"),shot:T.pay,st:"pay",dry:0,stitch:0,t:Date.now()});
+  await addDoc(col("bookings"),{item:i,iname:it.name,owner:it.owner,cust:S.u.uid,cname:S.p.name||S.u.displayName,from:f,to:f,rent:it.rent,gst,sec,total:it.rent+gst+sec,utr:V("utr"),cupi:V("cu"),shot:T.pay,st:"pay",dry:0,stitch:0,t:Date.now()});
   T.pay=null;S.modal=null;S.tab="m";r()},
- cfm:async i=>{const b=S.books.find(x=>x.id==i);await upd("bookings",i,{st:"ok"});await upd("items",b.item,{busy:arrayUnion({f:b.from,t:b.to})})},
+ cfm:async i=>{const b=S.books.find(x=>x.id==i);await upd("bookings",i,{st:"ok",okAt:Date.now()});await upd("items",b.item,{busy:arrayUnion({f:ad(b.from,-1),t:ad(b.to||b.from,1)})})},
  rej:i=>upd("bookings",i,{st:"rej"}),
  cref:i=>upd("items",i,{crefPaid:true}),
  give:i=>T["o"+i]?upd("bookings",i,{st:"out",out:T["o"+i],dry:+V("dy"+i)||0,stitch:+V("st"+i)||0}):alert("Take a photo while handing over"),
- back:i=>T["i"+i]?upd("bookings",i,{st:"back",inn:T["i"+i]}):alert("Take a photo on return"),
+ back:i=>{if(!T["i"+i])return alert("Take a photo on return");const b=S.books.find(x=>x.id==i),l=late(b);
+  upd("bookings",i,{st:"back",inn:T["i"+i],ret:td(),late:l,pen:Math.min(l*CFG.pen,b.sec)})},
  ver:(i,v)=>upd("bookings",i,{st:v}),
  sec:i=>upd("bookings",i,{secDone:true}),
  paid:i=>upd("bookings",i,{ownerPaid:true})
