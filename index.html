@@ -31,20 +31,21 @@ h1{font-weight:300;letter-spacing:3px}
 function showErr(m){var a=document.getElementById("app");a.insertAdjacentHTML("beforeend",'<p style="color:#f99;padding:14px;word-break:break-word">त्रुटि: '+String(m).replace(/</g,"&lt;")+'</p>')}
 window.onerror=function(m){showErr(m)};window.addEventListener("unhandledrejection",function(e){showErr(e.reason&&e.reason.message||e.reason)});
 </script>
-<script>setTimeout(function(){if(/लोड हो रहा/.test(document.getElementById("app").innerText))showErr("6 सेकंड में लोड नहीं हुआ। Firebase की फ़ाइलें नहीं आईं।")},6000)</script>
+<script>fetch("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js").then(function(r){showErr("gstatic जवाब: "+r.status)}).catch(function(e){showErr("gstatic बंद है: "+e.message)});setTimeout(function(){if(/लोड हो रहा/.test(document.getElementById("app").innerText))showErr("6 सेकंड में लोड नहीं हुआ। Firebase की फ़ाइलें नहीं आईं।")},6000)</script>
 <script type="module" onerror="showErr('Firebase की फ़ाइलें लोड नहीं हुईं')">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,collection,doc,getDoc,setDoc,addDoc,updateDoc,onSnapshot,query,where,arrayUnion}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+document.getElementById("app").insertAdjacentHTML("beforeend","<p class=mut style='padding:14px'>✔ Firebase फ़ाइलें आ गईं</p>");
 
 /* ===== यहाँ अपनी जानकारी भरें ===== */
 const CFG={
  name:"Rentrobe",
  firebase:{apiKey:"AIzaSyCB7PhvAE80MCnKT-mMnqFo4aJ3RJrEuBc",authDomain:"rentrobe-43f25.firebaseapp.com",projectId:"rentrobe-43f25",appId:"1:13702671707:web:d3ff3fbdfc820d7e7c7e7e"},
- admin:"artianoopdubey@gmail.com",   // एडमिन का जीमेल (firestore.rules में भी वही)
- upi:"anoopdubey292@oksbi",        // ग्राहक इसी पर भुगतान करेंगे
- qr:"",                     // वैकल्पिक: क्यूआर की छोटी फ़ोटो का डेटा-लिंक
- gst:18                     // जीएसटी प्रतिशत
+ admin:"artianoopdubey@gmail.com",
+ upi:"anoopdubey292@oksbi",
+ qr:"",
+ gst:18
 };
 const CATS=["कपड़े","ज्वेलरी","आर्टिफ़िशियल ज्वेलरी","बैग","जूते","एक्सेसरीज़","अन्य"];
 const ST={sent:"कोरियर रास्ते में",arrived:"पहुँचा, मंज़ूरी बाकी",live:"लाइव",returned:"मालिक को लौटाया",pay:"भुगतान जाँच में",ok:"बुकिंग पक्की",out:"ग्राहक के पास",back:"लौटा, जाँच बाकी",good:"जैसा गया वैसा आया",bad:"खराब",rej:"रद्द"};
@@ -126,4 +127,63 @@ function admin(){
   (i.status=="arrived"?`<input id=sh${i.id} type=number placeholder="सेकंड-हैंड कीमत ₹" value="${i.price}"><input id=rn${i.id} type=number placeholder="किराया ₹" value="${i.sug}"><button onclick="A.approve('${i.id}')">मंज़ूर करें</button>`:"")+
   (i.wreq?wd(i):"")+"</div>"}).join("")||"<p class=mut>कुछ बाकी नहीं</p>");
  if(t=="p")return h+(B.filter(b=>b.st=="pay").map(b=>bk(b,"a")).join("")||"<p class=mut>कोई भुगतान बाकी नहीं</p>");
- if(t=="b")return h+(B.filter(b=>b.st!="pay"&&b.st!="rej"&&!closed(b)).map(b=>bk(b,"a")).join("")||"<p class=mut>कोई च
+ if(t=="b")return h+(B.filter(b=>b.st!="pay"&&b.st!="rej"&&!closed(b)).map(b=>bk(b,"a")).join("")||"<p class=mut>कोई चालू बुकिंग नहीं</p>");
+ return h+B.filter(closed).map(b=>bk(b,"a")).join("");
+}
+function wd(i){
+ const bs=S.books.filter(b=>b.item==i.id),act=bs.some(b=>["pay","ok","out","back"].includes(b.st)),unp=bs.some(b=>(b.st=="good"||b.st=="bad")&&!b.ownerPaid);
+ return act?"<p class=mut>बुकिंग चल रही है, अभी वापसी नहीं</p>":unp?"<p class=mut>मालिक का पिछला हिस्सा बाकी है</p>":`<button onclick="A.wret('${i.id}')">वापसी मंज़ूर (मालिक कोरियर खर्च दे चुका)</button>`;
+}
+function bk(b,m){
+ const it=S.items.find(x=>x.id==b.item)||{},o=S.users[b.owner]||{},cost=(b.dry||0)+(b.stitch||0);
+ let h=`<div class=g style="background:rgba(255,255,255,.04)"><div class=row><b style=flex:1>${E(b.iname)}</b><span class=tag>${ST[b.st]}</span></div><div class=mut>${D(b.from)} – ${D(b.to)} · ${m=="a"?E(b.cname)+" · ":""}कुल ${R(b.total)}</div>`;
+ if(m=="o"&&(b.st=="good"||b.st=="bad"))h+=`<div>आपका हिस्सा ${R(own(b))} · ${b.ownerPaid?"भेज दिया ✓":"बाकी"}</div>`;
+ if(m=="o"&&b.st=="ok"&&!it.crefPaid&&it.courier)h+=`<div class=mut>कोरियर खर्च वापसी जल्द</div>`;
+ if(m=="c"&&(b.st=="good"||b.st=="bad"))h+=`<div class=mut>${b.st=="bad"?"सिक्योरिटी ज़ब्त":b.secDone?"सिक्योरिटी लौटा दी ✓":"सिक्योरिटी जल्द लौटेगी"}</div>`;
+ if(m!="a")return h+"</div>";
+ h+=`<div class=mut>यूटीआर ${E(b.utr)}</div>`+im(b.shot)+im(b.out)+im(b.inn);
+ if(b.st=="pay")h+=`<br><button onclick="A.cfm('${b.id}')">भुगतान आ गया</button> <button class=s onclick="A.rej('${b.id}')">रद्द</button>`;
+ if(b.st=="ok"){
+  if(it.courier&&!it.crefPaid)h+=`<br><button class=s onclick="A.cref('${b.item}')">मालिक को कोरियर खर्च ${R(it.courier)} भेजा (${E(o.upi||"")})</button>`;
+  h+=`<br><input id=dy${b.id} type=number placeholder="ड्राई क्लीन ₹" value="${b.dry||""}"><input id=st${b.id} type=number placeholder="स्टिचिंग ₹" value="${b.stitch||""}">${photo("o"+b.id,1)}<button onclick="A.give('${b.id}')">ग्राहक को दिया</button>`}
+ if(b.st=="out")h+=`<br>${photo("i"+b.id,1)}<button onclick="A.back('${b.id}')">वापस आया</button>`;
+ if(b.st=="back")h+=`<br><button onclick="A.ver('${b.id}','good')">जैसा गया वैसा आया</button> <button class=s onclick="A.ver('${b.id}','bad')">खराब</button>`;
+ if(b.st=="good"||b.st=="bad"){
+  h+=`<div class=mut>खर्च ${R(cost)} · मालिक का हिस्सा ${R(own(b))}</div>`;
+  if(b.st=="good"&&!b.secDone)h+=`<button class=s onclick="A.sec('${b.id}')">सिक्योरिटी ${R(b.sec)} लौटाई (${E(b.cupi||"")})</button> `;
+  if(!b.ownerPaid)h+=`<button onclick="A.paid('${b.id}')">मालिक को ${R(own(b))} भेज दिया (${E(o.upi||"")})</button>`}
+ return h+"</div>";
+}
+
+/* ===== क्रियाएँ ===== */
+const A=window.A={
+ login:()=>signInWithPopup(au,new GoogleAuthProvider()).catch(e=>alert(e.message)),
+ out:()=>signOut(au),
+ setRole:async k=>{S.p={...S.p,role:k,name:S.p.name||S.u.displayName,email:S.u.email};await setDoc(ref("users",S.u.uid),S.p,{merge:true});S.role=k;S.items=[];S.books=[];sub();r()},
+ tab:t=>{S.tab=t;r()},cat:c=>{S.cat=c;r()},open:i=>{S.modal=i||null;r()},
+ snap:async(k,c)=>{T[k]=await pick(c);const e=$("#p_"+k);if(e){e.src=T[k];e.style.display="block"}},
+ prof:async()=>{S.p={...S.p,name:V("nm"),upi:V("up")};await setDoc(ref("users",S.u.uid),S.p,{merge:true});alert("सहेज लिया")},
+ add:async()=>{if(!T.item||!V("n")||!V("pr"))return alert("नाम, कीमत और फ़ोटो ज़रूरी हैं");
+  await addDoc(col("items"),{owner:S.u.uid,oname:S.p.name||S.u.displayName,name:V("n"),cat:V("c"),size:V("z"),color:V("o"),price:+V("pr"),sug:+V("rt")||0,photo:T.item,status:"sent",busy:[],t:Date.now()});
+  T.item=null;S.tab="i";r()},
+ cour:i=>upd("items",i,{courier:+V("cc"+i)||0,track:V("ct"+i)}),
+ wreq:i=>upd("items",i,{wreq:true}),
+ arrive:i=>T["a"+i]?upd("items",i,{status:"arrived",aph:T["a"+i]}):alert("पहुँचने की फ़ोटो लें"),
+ approve:i=>{const sh=+V("sh"+i),rn=+V("rn"+i);if(!(sh>rn&&rn>0))return alert("कीमत किराये से ज़्यादा होनी चाहिए");upd("items",i,{status:"live",sh,rent:rn})},
+ wret:i=>upd("items",i,{status:"returned",wreq:false}),
+ book:async i=>{const it=S.items.find(x=>x.id==i),f=V("f"),t=V("t");
+  if(!f||!t||t<f||!V("utr")||!T.pay)return alert("तारीख़ें, ट्रांज़ैक्शन नंबर और स्क्रीनशॉट भरें");
+  if((it.busy||[]).some(b=>f<=b.t&&t>=b.f))return alert("इन तारीख़ों पर बुक है");
+  const sec=it.sh-it.rent,gst=it.rent*CFG.gst/100;
+  await addDoc(col("bookings"),{item:i,iname:it.name,owner:it.owner,cust:S.u.uid,cname:S.p.name||S.u.displayName,from:f,to:t,rent:it.rent,gst,sec,total:it.rent+gst+sec,utr:V("utr"),cupi:V("cu"),shot:T.pay,st:"pay",dry:0,stitch:0,t:Date.now()});
+  T.pay=null;S.modal=null;S.tab="m";r()},
+ cfm:async i=>{const b=S.books.find(x=>x.id==i);await upd("bookings",i,{st:"ok"});await upd("items",b.item,{busy:arrayUnion({f:b.from,t:b.to})})},
+ rej:i=>upd("bookings",i,{st:"rej"}),
+ cref:i=>upd("items",i,{crefPaid:true}),
+ give:i=>T["o"+i]?upd("bookings",i,{st:"out",out:T["o"+i],dry:+V("dy"+i)||0,stitch:+V("st"+i)||0}):alert("देते समय की फ़ोटो लें"),
+ back:i=>T["i"+i]?upd("bookings",i,{st:"back",inn:T["i"+i]}):alert("लौटने की फ़ोटो लें"),
+ ver:(i,v)=>upd("bookings",i,{st:v}),
+ sec:i=>upd("bookings",i,{secDone:true}),
+ paid:i=>upd("bookings",i,{ownerPaid:true})
+};
+</script></body></html>
