@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rentrobe</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{font:15px system-ui,sans-serif;color:#eee;min-height:100vh;background:radial-gradient(circle at 15% 0,#3b2a40,transparent 50%),radial-gradient(circle at 90% 95%,#17404a,transparent 50%),#0d1015;background-attachment:fixed}
+#app{max-width:620px;margin:auto;padding:14px 14px 80px}
+.g{background:rgba(255,255,255,.06);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:14px;margin-bottom:12px}
+button,input,select{font:inherit;color:inherit}
+input,select{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px;margin:4px 0}
+select option{color:#000}
+button{background:rgba(240,198,168,.14);border:1px solid rgba(240,198,168,.5);color:#f0c6a8;border-radius:12px;padding:9px 14px;cursor:pointer;margin:2px 0}
+button.s{background:none;border-color:rgba(255,255,255,.22);color:#ccc}
+button.on{background:#f0c6a8;color:#111}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid .g{padding:8px;margin:0;cursor:pointer}
+img.t{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
+img.m{width:84px;height:84px;object-fit:cover;border-radius:10px;margin:4px 4px 4px 0}
+img.big{width:100%;height:auto}
+.tabs{display:flex;gap:6px;overflow:auto;margin:10px 0}.tabs button{white-space:nowrap}
+.mut{color:#9ab}.tag{font-size:12px;padding:2px 9px;border-radius:20px;border:1px solid rgba(255,255,255,.22)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(6px);overflow:auto;padding:14px;z-index:5}
+.modal .g{max-width:560px;margin:auto;background:rgba(20,24,32,.85)}
+h1{font-weight:300;letter-spacing:3px}
+.c{text-align:center;padding-top:22vh}
+</style></head>
+<body><div id="app"></div>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,collection,doc,getDoc,setDoc,addDoc,updateDoc,onSnapshot,query,where,arrayUnion}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ===== यहाँ अपनी जानकारी भरें ===== */
+const CFG={
+ name:"Rentrobe",
+ firebase:{apiKey:"AIzaSyCB7PhvAE80MCnKT-mMnqFo4aJ3RJrEuBc",authDomain:"rentrobe-43f25.firebaseapp.com",projectId:"rentrobe-43f25",appId:"1:13702671707:web:d3ff3fbdfc820d7e7c7e7e"},
+ admin:"artianoopdubey@gmail.com",   // एडमिन का जीमेल (firestore.rules में भी वही)
+ upi:"anoopdubey292@oksbi",        // ग्राहक इसी पर भुगतान करेंगे
+ qr:"",                     // वैकल्पिक: क्यूआर की छोटी फ़ोटो का डेटा-लिंक
+ gst:18                     // जीएसटी प्रतिशत
+};
+const CATS=["कपड़े","ज्वेलरी","आर्टिफ़िशियल ज्वेलरी","बैग","जूते","एक्सेसरीज़","अन्य"];
+const ST={sent:"कोरियर रास्ते में",arrived:"पहुँचा, मंज़ूरी बाकी",live:"लाइव",returned:"मालिक को लौटाया",pay:"भुगतान जाँच में",ok:"बुकिंग पक्की",out:"ग्राहक के पास",back:"लौटा, जाँच बाकी",good:"जैसा गया वैसा आया",bad:"खराब",rej:"रद्द"};
+
+const app=initializeApp(CFG.firebase),au=getAuth(app),db=getFirestore(app);
+const S={u:null,role:null,tab:"",cat:"सभी",modal:null,items:[],books:[],users:{}},T={};let un=[];
+const $=s=>document.querySelector(s),V=i=>($("#"+i)||{}).value||"";
+const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const R=n=>"₹"+Math.round(n||0).toLocaleString("en-IN"),D=s=>new Date(s).toLocaleDateString("en-IN",{day:"numeric",month:"short"});
+const own=b=>b.rent/2-((b.dry||0)+(b.stitch||0))/2+(b.st=="bad"?b.sec:0);
+const closed=b=>(b.st=="good"||b.st=="bad")&&b.ownerPaid&&(b.st=="bad"||b.secDone);
+const shrink=f=>new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,520/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6))};i.src=URL.createObjectURL(f)});
+const pick=cam=>new Promise(r=>{const e=document.createElement("input");e.type="file";e.accept="image/*";if(cam)e.capture="environment";e.onchange=()=>e.files[0]&&shrink(e.files[0]).then(r);e.click()});
+const r=()=>{const a=document.activeElement;if(a&&a.matches("input,select"))return;$("#app").innerHTML=view()};
+const col=n=>collection(db,n),ref=(n,i)=>doc(db,n,i);
+const upd=(n,i,d)=>updateDoc(ref(n,i),d).catch(e=>alert("त्रुटि: "+e.message));
+const mapd=s=>s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.t||0)-(a.t||0));
+
+/* ===== लॉगिन और डेटा ===== */
+onAuthStateChanged(au,async u=>{
+ un.forEach(f=>f());un=[];S.u=u;S.role=null;
+ if(u){const p=await getDoc(ref("users",u.uid));S.p=p.exists()?p.data():{};
+  S.role=u.email==CFG.admin?"admin":S.p.role||null;sub()}
+ r();
+});
+function sub(){
+ un.forEach(f=>f());un=[];const u=S.u.uid,k=S.role;S.tab="";
+ if(!k)return;
+ const on=(q,fn)=>un.push(onSnapshot(q,s=>{fn(mapd(s));r()},e=>console.error(e)));
+ if(k=="admin"){on(col("items"),x=>S.items=x);on(col("bookings"),x=>S.books=x);
+  on(col("users"),x=>{S.users={};x.forEach(y=>S.users[y.id]=y)})}
+ else if(k=="owner"){on(query(col("items"),where("owner","==",u)),x=>S.items=x);on(query(col("bookings"),where("owner","==",u)),x=>S.books=x)}
+ else{on(query(col("items"),where("status","==","live")),x=>S.items=x);on(query(col("bookings"),where("cust","==",u)),x=>S.books=x)}
+}
+
+/* ===== दृश्य ===== */
+const tb=a=>`<div class=tabs>${a.map(([k,l])=>`<button class="${(S.tab||a[0][0])==k?"on":"s"}" onclick="A.tab('${k}')">${l}</button>`).join("")}</div>`;
+const photo=(k,cam)=>`<button class=s onclick="A.snap('${k}',${cam?1:0})">📷 फ़ोटो</button><img id=p_${k} class=m style=display:none>`;
+const im=s=>s?`<img class=m src="${s}" onclick="this.classList.toggle('big')">`:"";
+function view(){
+ if(!S.u)return`<div class=c><h1>${CFG.name}</h1><p class=mut style="margin:10px 0 24px">पहनो, लौटाओ, फिर सजो</p><button onclick="A.login()">गूगल से लॉगिन</button></div>`;
+ if(!S.role)return`<div class=c><h1>${CFG.name}</h1><p class=mut style="margin:10px 0 20px">आप कौन हैं?</p><button onclick="A.setRole('cust')">मुझे किराए पर लेना है</button><br><br><button class=s onclick="A.setRole('owner')">मुझे अपना सामान किराए पर देना है</button></div>`;
+ const k=S.role,sw=k=="admin"?"":`<button class=s onclick="A.setRole('${k=="cust"?"owner":"cust"}')">${k=="cust"?"देना है":"लेना है"}</button>`;
+ return`<div class=row><h1 style=flex:1>${CFG.name}</h1>${sw}<button class=s onclick="A.out()">बाहर</button></div>`+(k=="admin"?admin():k=="owner"?owner():cust());
+}
+function cust(){
+ let h=tb([["b","खोजें"],["m","मेरी बुकिंग"]]);
+ if((S.tab||"b")=="b")h+=`<div class=tabs>${["सभी",...CATS].map(c=>`<button class="${S.cat==c?"on":"s"}" onclick="A.cat('${c}')">${c}</button>`).join("")}</div><div class=grid>`+
+  (S.items.filter(i=>S.cat=="सभी"||i.cat==S.cat).map(i=>`<div class=g onclick="A.open('${i.id}')"><img class=t src="${i.photo}"><b>${E(i.name)}</b><div class=mut>${E(i.size)} · ${R(i.rent)}</div></div>`).join("")||"<p class=mut>अभी कुछ उपलब्ध नहीं</p>")+"</div>";
+ else h+=S.books.map(b=>bk(b,"c")).join("")||"<p class=mut>अभी कोई बुकिंग नहीं</p>";
+ return h+modal();
+}
+function modal(){
+ const i=S.items.find(x=>x.id==S.modal);if(!i)return"";
+ const sec=i.sh-i.rent,gst=i.rent*CFG.gst/100,tot=i.rent+gst+sec;
+ return`<div class=modal><div class=g><div class=row><b style=flex:1>${E(i.name)}</b><button class=s onclick="A.open()">✕</button></div>
+<img class=t src="${i.photo}"><p class=mut>${E(i.cat)} · ${E(i.size)} · ${E(i.color)}</p>
+<p>किराया ${R(i.rent)}<br>जीएसटी ${CFG.gst}% ${R(gst)}<br>सिक्योरिटी (लौटने पर वापस) ${R(sec)}<br><b>कुल ${R(tot)}</b></p>
+<input id=f type=date><input id=t type=date><input id=cu placeholder="आपका यूपीआई (सिक्योरिटी वापसी के लिए)">
+<p class=mut style="margin-top:8px">${R(tot)} इस यूपीआई पर भेजें: <b>${E(CFG.upi)}</b></p>${CFG.qr?`<img class=m src="${CFG.qr}">`:""}
+<input id=utr placeholder="ट्रांज़ैक्शन नंबर">${photo("pay")}<br><br><button onclick="A.book('${i.id}')">बुकिंग भेजें</button></div></div>`;
+}
+function owner(){
+ let h=tb([["i","मेरे सामान"],["a","जोड़ें"],["p","प्रोफ़ाइल"]]);const t=S.tab||"i";
+ if(t=="a")return h+`<div class=g><input id=n placeholder="नाम"><select id=c>${CATS.map(c=>`<option>${c}</option>`).join("")}</select><input id=z placeholder="साइज़"><input id=o placeholder="रंग"><input id=pr type=number placeholder="सामान की कीमत ₹"><input id=rt type=number placeholder="सुझाया किराया ₹">${photo("item",1)}<br><br><button onclick="A.add()">जोड़ें</button></div>`;
+ if(t=="p")return h+`<div class=g><input id=nm placeholder="नाम" value="${E(S.p.name||S.u.displayName)}"><input id=up placeholder="आपका यूपीआई आईडी" value="${E(S.p.upi||"")}"><button onclick="A.prof()">सहेजें</button></div>`;
+ return h+(S.items.map(i=>{const bs=S.books.filter(b=>b.item==i.id);
+  return`<div class=g><div class=row>${im(i.photo)}<div style=flex:1><b>${E(i.name)}</b><br><span class=tag>${i.wreq?"वापसी माँगी":ST[i.status]}</span><div class=mut>${R(i.price)}${i.status=="live"?" · किराया "+R(i.rent):""}</div></div></div>`+
+  (i.status=="sent"&&!i.courier?`<input id=cc${i.id} type=number placeholder="कोरियर खर्च ₹"><input id=ct${i.id} placeholder="ट्रैकिंग नंबर"><button onclick="A.cour('${i.id}')">भेजा</button>`:i.courier?`<div class=mut>कोरियर ${R(i.courier)} · ${E(i.track)}${i.crefPaid?" · वापस मिला ✓":""}</div>`:"")+
+  (["live","arrived"].includes(i.status)&&!i.wreq?`<br><button class=s onclick="A.wreq('${i.id}')">कपड़ा वापस माँगें</button>`:"")+
+  bs.map(b=>bk(b,"o")).join("")+"</div>"}).join("")||"<p class=mut>सामान जोड़ें</p>");
+}
+function admin(){
+ const B=S.books,pend=S.items.filter(i=>["sent","arrived"].includes(i.status)||i.wreq);
+ let h=tb([["i","सामान"+(pend.length?" "+pend.length:"")],["p","भुगतान"],["b","बुकिंग"],["d","पूरी"]]);const t=S.tab||"i";
+ if(t=="i")return h+(pend.map(i=>{const o=S.users[i.owner]||{};
+  return`<div class=g><div class=row>${im(i.photo)}${im(i.aph)}<div style=flex:1><b>${E(i.name)}</b> <span class=tag>${ST[i.status]}</span><div class=mut>${E(i.oname)} · ${E(i.cat)} · ${E(i.size)}<br>कीमत ${R(i.price)} · सुझाव ${R(i.sug)}<br>कोरियर ${R(i.courier)} ${E(i.track||"")}</div></div></div>`+
+  (i.status=="sent"?`${photo("a"+i.id,1)}<button onclick="A.arrive('${i.id}')">दुकान पर पहुँचा</button>`:"")+
+  (i.status=="arrived"?`<input id=sh${i.id} type=number placeholder="सेकंड-हैंड कीमत ₹" value="${i.price}"><input id=rn${i.id} type=number placeholder="किराया ₹" value="${i.sug}"><button onclick="A.approve('${i.id}')">मंज़ूर करें</button>`:"")+
+  (i.wreq?wd(i):"")+"</div>"}).join("")||"<p class=mut>कुछ बाकी नहीं</p>");
+ if(t=="p")return h+(B.filter(b=>b.st=="pay").map(b=>bk(b,"a")).join("")||"<p class=mut>कोई भुगतान बाकी नहीं</p>");
+ if(t=="b")return h+(B.filter(b=>b.st!="pay"&&b.st!="rej"&&!closed(b)).map(b=>bk(b,"a")).join("")||"<p class=mut>कोई च
