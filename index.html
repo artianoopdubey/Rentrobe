@@ -31,7 +31,8 @@ h1{font-weight:300;letter-spacing:3px}
 function showErr(m){var a=document.getElementById("app");a.insertAdjacentHTML("beforeend",'<p style="color:#f99;padding:14px;word-break:break-word">त्रुटि: '+String(m).replace(/</g,"&lt;")+'</p>')}
 window.onerror=function(m){showErr(m)};window.addEventListener("unhandledrejection",function(e){showErr(e.reason&&e.reason.message||e.reason)});
 </script>
-<script type="module">
+<script>setTimeout(function(){if(/लोड हो रहा/.test(document.getElementById("app").innerText))showErr("6 सेकंड में लोड नहीं हुआ। Firebase की फ़ाइलें नहीं आईं।")},6000)</script>
+<script type="module" onerror="showErr('Firebase की फ़ाइलें लोड नहीं हुईं')">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,collection,doc,getDoc,setDoc,addDoc,updateDoc,onSnapshot,query,where,arrayUnion}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
